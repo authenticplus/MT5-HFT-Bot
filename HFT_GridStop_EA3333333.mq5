@@ -15,7 +15,7 @@
 //|   - Optional stop-and-reverse: a fill closes opposite positions.  |
 //+------------------------------------------------------------------+
 #property copyright "Denis"
-#property version   "3.20"
+#property version   "3.30"
 #property description "HFT grid stop-order ladder with trailing stop (US30)"
 
 #include <Trade/Trade.mqh>
@@ -64,6 +64,8 @@ input string InpSessionEnd       = "16:40"; // Session end (SERVER time HH:MM)
 input bool   InpCloseOutside     = true;    // Close positions when session ends
 input int    InpMaxTradesPerDay  = 300;     // Max entries per day (0 = off)
 input int    InpGridUpdateMs     = 100;     // Min ms between ladder rebuilds
+input int    InpMinActivityRange = 0;       // Fresh ladder only if Bid range over the window >= N points (0 = off)
+input int    InpActivitySecs     = 60;      // Activity window (seconds)
 
 input group "=== Equity protection ==="
 input double InpDailyTargetPct   = 0.0;     // Stop for the day at +X% (0 = off)
@@ -194,6 +196,7 @@ void OnTick()
 
    if(GetTickCount64() - g_lastGridMs >= (ulong)InpGridUpdateMs)
    {
+      if(!MarketActive()) { DeleteOrders(-1); g_lastGridMs = GetTickCount64(); UpdatePanel(); return; }
       MaintainLadder(true);
       MaintainLadder(false);
       g_lastGridMs = GetTickCount64();
@@ -242,6 +245,7 @@ void ManageSync(bool canOpenFresh)
    {
       if(!canOpenFresh) { DeleteOrders(-1); return; }
       if(GetTickCount64() - g_lastGridMs < (ulong)InpGridUpdateMs) return;
+      if(!MarketActive()) { DeleteOrders(-1); g_lastGridMs = GetTickCount64(); return; }
       MaintainLadder(true);
       MaintainLadder(false);
       g_lastGridMs = GetTickCount64();
@@ -693,6 +697,33 @@ double MinStopDistance()
    return (double)MathMax(stops, freeze) * g_point;
 }
 
+// Quiet-market filter: the live history showed entries taken in quiet
+// markets lose, while fast markets carry the profit.
+bool MarketActive()
+{
+   if(InpMinActivityRange <= 0 || InpActivitySecs <= 0) return true;
+   static ulong lastMs = 0;
+   static bool  lastOk = true;
+   ulong nowMs = GetTickCount64();
+   if(lastMs != 0 && nowMs - lastMs < 250) return lastOk;   // cache: CopyTicks is not free
+   lastMs = nowMs;
+   lastOk = true;
+   MqlTick tks[];
+   ulong from = (ulong)(TimeCurrent() - InpActivitySecs) * 1000;
+   int n = CopyTicks(_Symbol, tks, COPY_TICKS_INFO, from, 100000);
+   if(n <= 0) return true;   // no data: don't block
+   double hi = 0, lo = DBL_MAX;
+   for(int k = 0; k < n; k++)
+   {
+      if(tks[k].bid <= 0) continue;
+      hi = MathMax(hi, tks[k].bid);
+      lo = MathMin(lo, tks[k].bid);
+   }
+   if(hi <= 0) return true;
+   lastOk = (hi - lo) >= InpMinActivityRange * g_point;
+   return lastOk;
+}
+
 bool SpreadOK()
 {
    if(InpMaxSpread <= 0) return true;
@@ -788,9 +819,10 @@ void UpdatePanel()
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
    double pct = g_dayStartEquity > 0 ? (eq - g_dayStartEquity) / g_dayStartEquity * 100.0 : 0;
    string status = g_hardLocked ? "LOCKED (max DD)" : g_dayLocked ? "LOCKED (daily)" :
-                   !InSession() ? "Outside session" : !SpreadOK() ? "Spread too wide" : "Active";
+                   !InSession() ? "Outside session" : !SpreadOK() ? "Spread too wide" :
+                   !MarketActive() ? "Quiet market" : "Active";
    Comment(StringFormat(
-      "HFT Grid Stop EA v3.2\nStatus: %s\nSpread: %d pts | Grid: %d pts x %d\n"
+      "HFT Grid Stop EA v3.3\nStatus: %s\nSpread: %d pts | Grid: %d pts x %d\n"
       "Buys: %d (stops %d) | Sells: %d (stops %d)\nDay P/L: %.2f%% | Trades today: %d",
       status, (int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD), InpGridStep, InpLevelsEachSide,
       CountPositions(POSITION_TYPE_BUY), CountOrders(ORDER_TYPE_BUY_STOP),
