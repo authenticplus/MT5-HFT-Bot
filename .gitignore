@@ -1,0 +1,4 @@
+# raw MT5 reports are large; we keep zipped copies in reports/
+ReportHistory-*.html
+*.ex5
+*.log
