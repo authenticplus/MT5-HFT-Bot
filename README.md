@@ -4,8 +4,9 @@ The EA places a stop-order ladder on a fixed grid and uses a tight trailing stop
 
 | Path | What |
 |---|---|
-| `HFT_GridStop_EA3333333.mq5` | EA source (v3.3) |
+| `HFT_GridStop_EA3333333.mq5` | EA source (v3.31). Installed in MT5 as `HFT_GridStop_EA_v331` |
 | `sets/live_2026-12-03.set` | Settings that produced the demo report below (v3.2) |
+| `sets/nov25_reconstructed.set` | Settings from the profitable Nov 25–26 runs, rebuilt from the MT5 journal (each line marked log / inferred / unknown) |
 | `sets/v33_live_optimized.set` | Recommended live settings for v3.3 |
 | `sets/v33_tester_optimization.set` | Strategy Tester optimisation ranges |
 | `reports/` | Zipped MT5 trade history report and the balance curve |
@@ -32,3 +33,7 @@ Almost all of the profit came on day 1. Day 2 was flat, with 1,713 trades nettin
 2. In the Strategy Tester, choose XAUUSD, M1, "Every tick based on real ticks" and the last 1–3 months. Set the deposit to match your account.
 3. Open the Inputs tab, then Load and choose `v33_tester_optimization.set`. Optimisation: "Fast genetic based algorithm". Criterion: "Balance + max Profit Factor" or "Complex Criterion max".
 4. Set a forward period of 1/3 to check that the best settings hold up on unseen data. Prefer stable parameter regions over the single best pass.
+
+## Settings record (v3.31)
+
+Each time the EA starts, it prints every input to the Experts log as `SETTINGS ...` lines. On a live chart it also saves them to `MQL5\Files\HFT_settings\<symbol>_<magic>_<date_time>.set`. To get back the settings from any past date, load the file from that date in the Inputs tab.

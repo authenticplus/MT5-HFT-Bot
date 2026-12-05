@@ -15,7 +15,7 @@
 //|   - Optional stop-and-reverse: a fill closes opposite positions.  |
 //+------------------------------------------------------------------+
 #property copyright "Denis"
-#property version   "3.30"
+#property version   "3.31"
 #property description "HFT grid stop-order ladder with trailing stop (US30)"
 
 #include <Trade/Trade.mqh>
@@ -138,6 +138,7 @@ int OnInit()
    else { g_initBalance = AccountInfoDouble(ACCOUNT_BALANCE); GlobalVariableSet(gvInit, g_initBalance); }
 
    CheckDayRollover(true);
+   RecordSettings();
    return INIT_SUCCEEDED;
 }
 
@@ -830,3 +831,81 @@ void UpdatePanel()
       pct, g_tradesToday));
 }
 //+------------------------------------------------------------------+
+
+//+------------------------------------------------------------------+
+//| Settings record: print every input to the Experts log and save a |
+//| dated .set file (MQL5\Files\HFT_settings\) on every start.       |
+//+------------------------------------------------------------------+
+void SettingsAdd(string &s[], const string name, const string value)
+{
+   int n = ArraySize(s); ArrayResize(s, n + 1); s[n] = name + "=" + value;
+}
+
+void RecordSettings()
+{
+   string s[];
+   SettingsAdd(s, "InpGridStep", (string)InpGridStep);
+   SettingsAdd(s, "InpGridOffset", (string)InpGridOffset);
+   SettingsAdd(s, "InpLevelsEachSide", (string)InpLevelsEachSide);
+   SettingsAdd(s, "InpMinGapFromPrice", (string)InpMinGapFromPrice);
+   SettingsAdd(s, "InpSyncReverse", (InpSyncReverse?"true":"false"));
+   SettingsAdd(s, "InpLadderWhenFlat", (InpLadderWhenFlat?"true":"false"));
+   SettingsAdd(s, "InpLots", DoubleToString(InpLots,2));
+   SettingsAdd(s, "InpRiskPercent", DoubleToString(InpRiskPercent,2));
+   SettingsAdd(s, "InpStopLoss", (string)InpStopLoss);
+   SettingsAdd(s, "InpStopBuffer", (string)InpStopBuffer);
+   SettingsAdd(s, "InpTakeProfit", (string)InpTakeProfit);
+   SettingsAdd(s, "InpMaxBuys", (string)InpMaxBuys);
+   SettingsAdd(s, "InpMaxSells", (string)InpMaxSells);
+   SettingsAdd(s, "InpStopAndReverse", (InpStopAndReverse?"true":"false"));
+   SettingsAdd(s, "InpTrailFromEntry", (InpTrailFromEntry?"true":"false"));
+   SettingsAdd(s, "InpTrailStart", (string)InpTrailStart);
+   SettingsAdd(s, "InpTrailDistance", (string)InpTrailDistance);
+   SettingsAdd(s, "InpTrailStep", (string)InpTrailStep);
+   SettingsAdd(s, "InpAsyncTrail", (InpAsyncTrail?"true":"false"));
+   SettingsAdd(s, "InpUseTickHistory", (InpUseTickHistory?"true":"false"));
+   SettingsAdd(s, "InpVirtualStop", (InpVirtualStop?"true":"false"));
+   SettingsAdd(s, "InpReverseOnVirtual", (InpReverseOnVirtual?"true":"false"));
+   SettingsAdd(s, "InpNormalSpread", (string)InpNormalSpread);
+   SettingsAdd(s, "InpTimerMs", (string)InpTimerMs);
+   SettingsAdd(s, "InpResendMs", (string)InpResendMs);
+   SettingsAdd(s, "InpMaxSpread", (string)InpMaxSpread);
+   SettingsAdd(s, "InpUseSession", (InpUseSession?"true":"false"));
+   SettingsAdd(s, "InpSessionStart", InpSessionStart);
+   SettingsAdd(s, "InpSessionEnd", InpSessionEnd);
+   SettingsAdd(s, "InpCloseOutside", (InpCloseOutside?"true":"false"));
+   SettingsAdd(s, "InpMaxTradesPerDay", (string)InpMaxTradesPerDay);
+   SettingsAdd(s, "InpGridUpdateMs", (string)InpGridUpdateMs);
+   SettingsAdd(s, "InpMinActivityRange", (string)InpMinActivityRange);
+   SettingsAdd(s, "InpActivitySecs", (string)InpActivitySecs);
+   SettingsAdd(s, "InpDailyTargetPct", DoubleToString(InpDailyTargetPct,2));
+   SettingsAdd(s, "InpDailyLossPct", DoubleToString(InpDailyLossPct,2));
+   SettingsAdd(s, "InpMaxDrawdownPct", DoubleToString(InpMaxDrawdownPct,2));
+   SettingsAdd(s, "InpCloseOnLock", (InpCloseOnLock?"true":"false"));
+   SettingsAdd(s, "InpMagic", (string)InpMagic);
+   SettingsAdd(s, "InpSlippage", (string)InpSlippage);
+   SettingsAdd(s, "InpComment", InpComment);
+   SettingsAdd(s, "InpDeleteOnDeinit", (InpDeleteOnDeinit?"true":"false"));
+
+   string stamp = TimeToString(TimeCurrent(), TIME_DATE|TIME_MINUTES);
+   PrintFormat("SETTINGS %s %s acct=%I64d server=%s time=%s (%d inputs)", MQLInfoString(MQL_PROGRAM_NAME),
+               _Symbol, AccountInfoInteger(ACCOUNT_LOGIN), AccountInfoString(ACCOUNT_SERVER), stamp, ArraySize(s));
+   string line = "";
+   for(int i = 0; i < ArraySize(s); i++)
+   {
+      line += (line == "" ? "" : "  ") + s[i];
+      if(StringLen(line) > 180 || i == ArraySize(s) - 1) { Print("SETTINGS ", line); line = ""; }
+   }
+
+   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
+   StringReplace(stamp, ".", ""); StringReplace(stamp, ":", ""); StringReplace(stamp, " ", "_");
+   string sym = _Symbol; StringReplace(sym, " ", "_"); StringReplace(sym, "(", ""); StringReplace(sym, ")", "");
+   string file = "HFT_settings\\" + sym + "_" + (string)InpMagic + "_" + stamp + ".set";
+   int h = FileOpen(file, FILE_WRITE|FILE_TXT|FILE_UNICODE);
+   if(h == INVALID_HANDLE) { PrintFormat("SETTINGS could not write %s (err %d)", file, GetLastError()); return; }
+   FileWriteString(h, "; " + MQLInfoString(MQL_PROGRAM_NAME) + " " + _Symbol + " acct " + (string)AccountInfoInteger(ACCOUNT_LOGIN)
+                      + " " + AccountInfoString(ACCOUNT_SERVER) + " started " + TimeToString(TimeCurrent(), TIME_DATE|TIME_SECONDS) + "\r\n");
+   for(int i = 0; i < ArraySize(s); i++) FileWriteString(h, s[i] + "\r\n");
+   FileClose(h);
+   Print("SETTINGS saved to MQL5\\Files\\", file);
+}
